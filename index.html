@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>ZUGO Scanner</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ZUGO Scanner">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js"></script>
+<style>
+  :root { --ink:#111; --muted:#666; --ok:#0a7a3a; --bad:#b3261e; --warn:#8a5a00; --line:#ddd; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif; margin:0; color:var(--ink); background:#fafafa; padding-bottom:env(safe-area-inset-bottom); }
+  header { background:#111; color:#fff; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; font-weight:700; letter-spacing:.5px; display:flex; justify-content:space-between; align-items:center; }
+  header small { font-weight:400; opacity:.75; }
+  header button { width:auto; margin:0; padding:6px 10px; font-size:13px; background:#333; }
+  main { padding:12px; max-width:520px; margin:auto; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select, textarea, button { font-size:17px; width:100%; padding:11px; border:1px solid #bbb; border-radius:8px; background:#fff; }
+  button { background:#111; color:#fff; border:none; font-weight:600; margin-top:10px; }
+  button.secondary { background:#fff; color:#111; border:1px solid #111; }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .camwrap { position:relative; margin-top:10px; }
+  video { width:100%; border-radius:8px; background:#000; height:240px; object-fit:cover; display:block; }
+  .aim { position:absolute; left:8%; right:8%; top:38%; height:24%; border:3px solid #39d353; border-radius:8px; pointer-events:none; }
+  .msg { padding:10px; border-radius:8px; margin-top:10px; font-size:15px; }
+  .ok { background:#e6f4ea; color:var(--ok); } .bad { background:#fce8e6; color:var(--bad); } .warn { background:#fff4e0; color:var(--warn); }
+  .prod h3 { margin:0 0 4px; font-size:18px; } .prod p { margin:2px 0; font-size:14px; color:var(--muted); }
+  table { width:100%; font-size:14px; border-collapse:collapse; margin-top:6px; } td { padding:3px 0; border-bottom:1px solid #eee; }
+  .hidden { display:none !important; }
+  .test { background:#fff4e0; color:#8a5a00; text-align:center; padding:6px; font-size:13px; }
+  .tip { font-size:12px; color:#666; margin:6px 0 0; }
+</style>
+</head>
+<body>
+<header>ZUGO BIKE <span><small id="who">Inventory scanner</small> <button id="logoutBtn" class="hidden" type="button">Sign out</button></span></header>
+<div class="test hidden" id="modeBanner"></div>
+<main>
+  <div class="card" id="loginCard">
+    <label>Your name</label><select id="employee"><option value="">Loading…</option></select>
+    <label>PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">
+    <button id="loginBtn" type="button">Sign in</button>
+    <div id="loginMsg"></div>
+  </div>
+
+  <div class="card hidden" id="scanCard">
+    <div class="row">
+      <button id="camBtn" type="button">Scan with camera</button>
+      <button id="photoBtn" type="button" class="secondary">Take photo</button>
+    </div>
+    <input id="photo" type="file" accept="image/*" capture="environment" class="hidden">
+    <div class="camwrap hidden" id="camWrap"><video id="video" playsinline muted autoplay></video><div class="aim"></div></div>
+    <p class="tip" id="camTip">Point the camera at the barcode and hold steady inside the green box.</p>
+    <label>Or type / use a Bluetooth scanner</label>
+    <div class="row"><input id="code" autocomplete="off" autocapitalize="characters" placeholder="Barcode value"><button id="findBtn" type="button" style="flex:0 0 90px;margin-top:0">Find</button></div>
+    <div id="scanMsg"></div>
+  </div>
+
+  <div class="card hidden" id="productCard">
+    <div class="prod" id="prod"></div>
+    <label>Action</label><select id="action"></select>
+    <div id="srcWrap"><label id="srcLabel">Location</label><select id="src"></select></div>
+    <div id="destWrap"><label>Destination location</label><select id="dest"></select></div>
+    <div id="condWrap" class="hidden"><label>Condition of returned item</label><select id="condition"><option>Resellable</option><option>Damaged</option></select></div>
+    <label id="qtyLabel">Quantity</label><input id="qty" type="number" inputmode="numeric" value="1">
+    <div id="orderWrap"><label>Shopify order number</label><input id="order" placeholder="#23390" inputmode="numeric">
+      <label>Ordered quantity of this item (optional, blocks over-scanning)</label><input id="expected" type="number" inputmode="numeric">
+      <label>Tracking number (optional)</label><input id="tracking"></div>
+    <div id="serialWrap" class="hidden"><label>Serial numbers (one per line, one per unit)</label><textarea id="serials" rows="3"></textarea></div>
+    <div id="reasonWrap"><label>Reason</label><input id="reason"></div>
+    <label>Notes</label><input id="notes">
+    <label class="hidden" id="repeatWrap"><input id="repeat" type="checkbox" style="width:auto"> Yes, this is another unit / partial shipment of the same order</label>
+    <button id="submitBtn" type="button">Confirm transaction</button>
+    <button id="cancelBtn" type="button" class="secondary">Cancel</button>
+    <div id="resultMsg"></div>
+  </div>
+</main>
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwgqWBkcTC9uOwmhkUjplArd-L-_INOVkna10IQUD7aCOGV_rlhVIYXq-rxfKP4DbM6jQ/exec';
+var boot = null, product = null, busy = false, clientId = null, stream = null, scanTimer = null;
+var auth = { employee: localStorage.getItem('zb_emp') || '', pin: localStorage.getItem('zb_pin') || '' };
+var $ = function (id) { return document.getElementById(id); };
+function show(el, on) { $(el).classList.toggle('hidden', !on); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function msg(el, text, kind) { $(el).innerHTML = text ? '<div class="msg ' + kind + '">' + esc(text) + '</div>' : ''; }
+function newClientId() { return 'C-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); }
+function beep(ok) { try { var c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(c.destination); o.start(); setTimeout(function () { o.stop(); c.close(); }, 120); } catch (e) {} if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); }
+
+function api(op, extra) {
+  var body = Object.assign({ op: op, employee: auth.employee, pin: auth.pin }, extra || {});
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); });
+}
+
+/* ---------- start up ---------- */
+api('bootstrap').then(function (r) {
+  if (!r.ok) throw new Error(r.message || 'Could not load settings');
+  boot = r.data;
+  if (boot.mode !== 'LIVE') { $('modeBanner').textContent = 'TEST MODE – writes to the test spreadsheet only'; show('modeBanner', true); }
+  $('employee').innerHTML = '<option value="">Choose…</option>' + boot.employees.map(function (e) { return '<option>' + esc(e) + '</option>'; }).join('');
+  $('action').innerHTML = boot.actions.map(function (a) { return '<option value="' + a.key + '">' + esc(a.label) + '</option>'; }).join('');
+  var opts = boot.locations.map(function (l) { return '<option>' + esc(l) + '</option>'; }).join('');
+  $('src').innerHTML = opts; $('dest').innerHTML = opts;
+  $('employee').value = auth.employee;
+  if (auth.employee && auth.pin) signIn(true);
+}).catch(function (e) { msg('loginMsg', 'Cannot reach the inventory sheet: ' + e.message, 'bad'); });
+
+function signIn(silent) {
+  if (!silent) { auth.employee = $('employee').value; auth.pin = $('pin').value; }
+  if (!auth.employee || !auth.pin) { msg('loginMsg', 'Choose your name and enter your PIN.', 'bad'); return; }
+  msg('loginMsg', 'Signing in…', 'warn');
+  api('login').then(function (r) {
+    if (!r.ok) { localStorage.removeItem('zb_pin'); auth.pin = ''; msg('loginMsg', r.message, 'bad'); show('loginCard', true); show('scanCard', false); return; }
+    localStorage.setItem('zb_emp', auth.employee); localStorage.setItem('zb_pin', auth.pin);
+    $('who').textContent = auth.employee; show('logoutBtn', true);
+    show('loginCard', false); show('scanCard', true); msg('loginMsg', '', '');
+  }).catch(function (e) { msg('loginMsg', 'Connection problem: ' + e.message, 'bad'); });
+}
+$('loginBtn').onclick = function () { signIn(false); };
+$('logoutBtn').onclick = function () { stopCam(); localStorage.removeItem('zb_pin'); auth.pin = ''; $('pin').value = ''; show('logoutBtn', false); $('who').textContent = 'Inventory scanner'; show('scanCard', false); show('productCard', false); show('loginCard', true); };
+
+$('action').onchange = onAction;
+function onAction() {
+  var a = boot.actions.filter(function (x) { return x.key === $('action').value; })[0];
+  show('srcWrap', a.needsSrc); show('destWrap', a.needsDest); show('orderWrap', a.needsOrder);
+  show('reasonWrap', a.needsReason || a.key === 'COUNT'); show('condWrap', a.key === 'RETURN');
+  $('srcLabel').textContent = a.needsDest ? 'From location' : 'Location';
+  $('qtyLabel').textContent = a.key === 'COUNT' ? 'Counted quantity on the shelf' : a.key === 'CORRECTION' ? 'Change (+ or −)' : 'Quantity';
+  show('serialWrap', !!(product && product.serialTracked) && ['RECEIVED', 'FULFILLMENT', 'RETURN', 'REMOVED', 'DAMAGED'].indexOf(a.key) >= 0);
+  show('repeatWrap', false); $('repeat').checked = false;
+}
+
+/* ---------- look up a barcode ---------- */
+function lookup(code) {
+  code = String(code || '').trim(); if (!code || busy) return;
+  busy = true; msg('scanMsg', 'Looking up ' + code + '…', 'warn');
+  api('lookup', { barcode: code }).then(function (r) {
+    busy = false;
+    if (r.status === 'AUTH') { msg('loginMsg', r.message, 'bad'); show('loginCard', true); show('scanCard', false); return; }
+    if (!r.ok) { beep(false); msg('scanMsg', r.message, 'bad'); show('productCard', false); return; }
+    beep(true); product = r.product; clientId = newClientId(); msg('scanMsg', '', '');
+    var s = product.stock, rows = Object.keys(s).map(function (l) { return '<tr><td>' + esc(l) + '</td><td style="text-align:right">' + s[l] + '</td></tr>'; }).join('');
+    var shopTot = (s['Shop - Service Center'] || 0) + (s['Shop - Display'] || 0) + (s['Damaged / Quarantine'] || 0), whTot = s['Glover Logistics'] || 0;
+    rows += '<tr><td><b>Internal total (Juls\'s shop)</b></td><td style="text-align:right"><b>' + shopTot + '</b></td></tr>' +
+            '<tr><td><b>External total (Glover warehouse)</b></td><td style="text-align:right"><b>' + whTot + '</b></td></tr>' +
+            '<tr><td><b>Company total</b></td><td style="text-align:right"><b>' + (shopTot + whTot) + '</b></td></tr>';
+    $('prod').innerHTML = '<h3>' + esc(product.name) + '</h3><p>' + (product.variant ? esc(product.variant) + ' · ' : '') + esc(product.category) +
+      '</p><p>SKU ' + esc(String(product.sku).replace(/\bRhino\b\s*/gi, '')) + ' · ' + esc(product.barcode) + '</p><table>' + rows + '</table>';
+    $('qty').value = 1; ['order', 'expected', 'tracking', 'serials', 'reason', 'notes'].forEach(function (i) { $(i).value = ''; });
+    show('productCard', true); onAction(); msg('resultMsg', '', ''); $('productCard').scrollIntoView({ behavior: 'smooth' });
+  }).catch(function (e) { busy = false; msg('scanMsg', 'Connection problem: ' + e.message, 'bad'); });
+}
+$('findBtn').onclick = function () { lookup($('code').value); };
+$('code').onkeydown = function (e) { if (e.key === 'Enter') lookup(this.value); };
+
+/* ---------- save ---------- */
+$('submitBtn').onclick = function () {
+  if (busy || !product) return;
+  busy = true; $('submitBtn').disabled = true; msg('resultMsg', 'Saving…', 'warn');
+  var tx = { clientId: clientId, action: $('action').value, barcode: product.barcode, qty: $('qty').value,
+    src: $('srcWrap').classList.contains('hidden') ? '' : $('src').value,
+    dest: $('destWrap').classList.contains('hidden') ? '' : $('dest').value,
+    orderNumber: $('order').value, expectedOrderQty: $('expected').value, trackingNumber: $('tracking').value,
+    reason: $('reason').value, notes: $('notes').value, condition: $('condition').value,
+    serials: $('serials').value.split(/\n|,/).map(function (s) { return s.trim(); }).filter(String),
+    confirmRepeat: $('repeat').checked };
+  api('submit', { tx: tx }).then(function (r) {
+    busy = false; $('submitBtn').disabled = false;
+    if (r.status === 'AUTH') { msg('resultMsg', r.message, 'bad'); return; }
+    if (r.status === 'CONFIRM_REPEAT') { show('repeatWrap', true); beep(false); msg('resultMsg', r.message, 'warn'); return; }
+    if (!r.ok) { beep(false); msg('resultMsg', r.message, 'bad'); return; }
+    beep(true); msg('resultMsg', r.message, r.status === 'CONFIRMED' || r.status === 'DUPLICATE_IGNORED' ? 'ok' : 'warn');
+    clientId = newClientId();
+    setTimeout(function () { show('productCard', false); $('code').value = ''; product = null; }, 2500);
+  }).catch(function (e) { busy = false; $('submitBtn').disabled = false; msg('resultMsg', 'Not saved (connection problem): ' + e.message + '. Submit again – it will not double count.', 'bad'); });
+};
+$('cancelBtn').onclick = function () { show('productCard', false); product = null; };
+
+/* ---------- barcode reading (zxing-cpp in WebAssembly, free and open source) ---------- */
+var OPTS = { tryHarder: true, tryRotate: true, tryDownscale: true, formats: ['Code128', 'EANUPC'], maxNumberOfSymbols: 1 };
+var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+function stopCam() {
+  if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+  if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  show('camWrap', false); $('camBtn').textContent = 'Scan with camera';
+}
+$('camBtn').onclick = function () {
+  if (stream) { stopCam(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('scanMsg', 'This browser has no camera access. Use "Take photo".', 'warn'); return; }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+    .then(function (s) {
+      stream = s; var v = $('video'); v.srcObject = s; show('camWrap', true); $('camBtn').textContent = 'Stop camera';
+      v.play().catch(function () {}); msg('scanMsg', '', ''); scanLoop();
+    })
+    .catch(function (e) { msg('scanMsg', 'Camera not allowed (' + e.name + '). Allow camera access for this site in your phone settings, or use "Take photo".', 'warn'); });
+};
+function scanLoop() {
+  if (!stream) return;
+  var v = $('video');
+  if (v.readyState >= 2 && v.videoWidth && window.ZXingWASM && !busy) {
+    var w = v.videoWidth, h = v.videoHeight;
+    var cw = Math.round(w * 0.9), ch = Math.round(h * 0.5), cx = Math.round((w - cw) / 2), cy = Math.round((h - ch) / 2);
+    canvas.width = cw; canvas.height = ch;
+    ctx.drawImage(v, cx, cy, cw, ch, 0, 0, cw, ch);
+    ZXingWASM.readBarcodes(ctx.getImageData(0, 0, cw, ch), OPTS).then(function (r) {
+      if (r && r.length && r[0].text) { var t = r[0].text; stopCam(); $('code').value = t; lookup(t); }
+      else scanTimer = setTimeout(scanLoop, 150);
+    }).catch(function () { scanTimer = setTimeout(scanLoop, 300); });
+  } else {
+    scanTimer = setTimeout(scanLoop, 200);
+  }
+}
+
+$('photoBtn').onclick = function () { $('photo').click(); };
+$('photo').onchange = function () {
+  var f = this.files[0]; if (!f) return;
+  msg('scanMsg', 'Reading photo…', 'warn');
+  readPhoto(f).then(function (t) {
+    if (t) { $('code').value = t; lookup(t); }
+    else { beep(false); msg('scanMsg', 'No barcode found. Hold the phone a hand-width away so the barcode fills most of the photo, in focus, without glare.', 'bad'); }
+  }).finally(function () { $('photo').value = ''; });
+};
+function loadImage(f) { return new Promise(function (res, rej) { var u = URL.createObjectURL(f), im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = u; }); }
+function imageDataAt(img, maxSide) {
+  var s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+  var c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h); return x.getImageData(0, 0, w, h);
+}
+async function readPhoto(f) {
+  if (!window.ZXingWASM) return '';
+  try { var r = await ZXingWASM.readBarcodes(f, OPTS); if (r && r.length) return r[0].text; } catch (e) {}
+  try {
+    var img = await loadImage(f), sizes = [1600, 1100, 2400, 800];
+    for (var i = 0; i < sizes.length; i++) { var r2 = await ZXingWASM.readBarcodes(imageDataAt(img, sizes[i]), OPTS); if (r2 && r2.length) return r2[0].text; }
+  } catch (e) {}
+  return '';
+}
+document.addEventListener('visibilitychange', function () { if (document.hidden) stopCam(); });
+</script>
+</body>
+</html>
